@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 英文終極學習系統</title>
+    <style>
+        :root { --sidebar-width: 260px; --primary: #3498db; --success: #2ecc71; --danger: #e74c3c; --mic: #e67e22; }
+        body { margin: 0; font-family: 'Segoe UI', 'PingFang TC', sans-serif; display: flex; height: 100vh; background: #f0f4f8; }
+        
+        /* 側邊欄 */
+        .sidebar { width: var(--sidebar-width); background: #2c3e50; color: white; display: flex; flex-direction: column; box-shadow: 2px 0 10px rgba(0,0,0,0.1); }
+        .sidebar-header { padding: 25px; font-size: 1.3rem; font-weight: bold; background: #1a252f; text-align: center; letter-spacing: 1px; }
+        .lesson-list { flex-grow: 1; overflow-y: auto; padding: 10px; }
+        .lesson-item { padding: 15px; margin-bottom: 8px; border-radius: 10px; cursor: pointer; transition: 0.3s; display: flex; justify-content: space-between; align-items: center; border-left: 5px solid transparent; }
+        .lesson-item:hover { background: #34495e; }
+        .lesson-item.active { background: #3d5a75; border-left-color: var(--primary); }
+
+        /* 主內容 */
+        .main-content { flex-grow: 1; padding: 30px; display: flex; flex-direction: column; align-items: center; overflow-y: auto; }
+        .mode-tabs { display: flex; gap: 10px; margin-bottom: 25px; }
+        .mode-btn { padding: 10px 20px; border: 2px solid var(--primary); background: white; border-radius: 25px; cursor: pointer; font-weight: bold; transition: 0.2s; color: var(--primary); }
+        .mode-btn.active { background: var(--primary); color: white; }
+
+        .container { width: 100%; max-width: 700px; background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); text-align: center; position: relative; }
+        
+        /* 計分與進度 */
+        .header-info { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; font-weight: bold; color: #555; }
+        .progress-container { width: 100%; height: 8px; background: #eee; border-radius: 10px; margin-bottom: 25px; overflow: hidden; }
+        .progress-fill { height: 100%; background: var(--success); width: 0%; transition: 0.4s; }
+
+        /* 題目顯示 */
+        #displayArea { font-size: 2rem; font-weight: 800; color: #2c3e50; margin-bottom: 10px; min-height: 50px; }
+        #sentenceArea { font-size: 1.2rem; color: #666; background: #f8f9fa; padding: 20px; border-radius: 12px; margin-bottom: 15px; line-height: 1.6; }
+        #hintArea { font-size: 1.1rem; color: var(--mic); margin-bottom: 15px; font-family: monospace; letter-spacing: 2px; height: 24px; }
+
+        input[type="text"] { width: 100%; padding: 18px; font-size: 1.6rem; border: 2px solid #ddd; border-radius: 12px; text-align: center; margin-bottom: 20px; transition: 0.3s; }
+        input[type="text"]:focus { border-color: var(--primary); outline: none; box-shadow: 0 0 10px rgba(52, 152, 219, 0.2); }
+
+        .btn-group { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; width: 100%; }
+        button { padding: 15px; border: none; border-radius: 10px; cursor: pointer; font-weight: bold; transition: 0.2s; color: white; }
+        .btn-audio { background: #9b59b6; }
+        .btn-mic { background: var(--mic); }
+        .btn-check { background: #34495e; }
+        .btn-next { background: var(--success); }
+        button:active { transform: scale(0.95); }
+
+        /* 智慧批改樣式 */
+        .correction-box { font-size: 1.4rem; font-family: monospace; margin-top: 10px; }
+        .char-right { color: var(--success); }
+        .char-wrong { color: var(--danger); text-decoration: underline; }
+
+        /* 成績單彈窗 */
+        #resultModal { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:999; justify-content:center; align-items:center; }
+        .result-content { background:white; padding:40px; border-radius:25px; text-align:center; max-width:450px; width:90%; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+        .final-score { font-size: 4rem; color: var(--primary); font-weight: 900; margin: 10px 0; }
+        .wrong-item { text-align: left; background: #fff5f5; padding: 10px; border-radius: 8px; margin-bottom: 5px; color: var(--danger); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div class="sidebar-header">ENGLISH AI</div>
+        <div class="lesson-list" id="lessonList"></div>
+        <div style="padding: 20px; border-top: 1px solid #3d5a75;">
+            <button onclick="document.getElementById('fileInput').click()" style="width:100%; background:var(--primary); padding:12px; border-radius:8px;">＋ 匯入新課程</button>
+            <input type="file" id="fileInput" hidden accept=".txt" onchange="handleFileUpload(this)">
+        </div>
+    </div>
+
+    <div class="main-content">
+        <div class="mode-tabs">
+            <button class="mode-btn active" id="btn-spelling" onclick="changeMode('spelling')">單字拼寫</button>
+            <button class="mode-btn" id="btn-listening" onclick="changeMode('listening')">聽力聽寫</button>
+            <button class="mode-btn" id="btn-sentence" onclick="changeMode('sentence')">句子填空</button>
+        </div>
+
+        <div class="container" id="quizContainer">
+            <div class="header-info">
+                <span id="lessonTitle">請選擇課程</span>
+                <span>分數: <span id="liveScore" style="color:var(--primary)">0</span></span>
+            </div>
+            <div class="progress-container"><div class="progress-fill" id="progBar"></div></div>
+
+            <div id="quizArea">
+                <div id="displayArea">Welcome!</div>
+                <div id="sentenceArea" class="hidden"></div>
+                <div id="hintArea"></div>
+                
+                <input type="text" id="userInput" placeholder="在此輸入答案..." autocomplete="off">
+                <div id="feedback" style="min-height: 40px; margin-bottom: 10px;"></div>
+
+                <div class="btn-group">
+                    <button class="btn-audio" onclick="playAudio()">🔈 聽力</button>
+                    <button class="btn-mic" onclick="startMic()">🎤 口說</button>
+                    <button class="btn-check" onclick="checkAnswer()">驗證 (Enter)</button>
+                    <button class="btn-next" onclick="nextQuestion()">跳過</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultModal">
+        <div class="result-content">
+            <h2>🎉 測驗完成！</h2>
+            <div class="final-score" id="finalScore">0</div>
+            <p id="statsText">答對 0 題 / 共 0 題</p>
+            <div id="wrongReview" style="max-height:200px; overflow-y:auto; margin: 20px 0;"></div>
+            <button onclick="closeResult()" style="background:var(--primary); width:100%; padding:15px; border-radius:10px; border:none; color:white; font-weight:bold;">再試一次</button>
+        </div>
+    </div>
+
+<script>
+    // 內建第一課內容
+    let vocabData = JSON.parse(localStorage.getItem('vocab_v7')) || {
+        "第一課 (PDF)": [
+            { en: "unite", zh: "使聯合；團結", sentence: "If we remain ______, there will be nothing we can't achieve." },
+            { en: "remain", zh: "繼續存在；仍是", sentence: "The situation ______ unchanged for many years." },
+            { en: "property", zh: "財產；特性", sentence: "Hardness is a ______ of diamond." },
+            { en: "opportunity", zh: "機會", sentence: "This trip is a great ______ to practice English." },
+            { en: "actually", zh: "事實上", sentence: "Actually, he's more than 30 years old." }
+        ]
+    };
+
+    let currentMode = 'spelling';
+    let currentLesson = "";
+    let quizQueue = [];
+    let score = 0;
+    let totalInQuiz = 0;
+    let wrongWords = [];
+    let currentItem = null;
+
+    function init() {
+        renderSidebar();
+        document.getElementById('userInput').addEventListener('keypress', e => e.key === 'Enter' && checkAnswer());
+    }
+
+    function renderSidebar() {
+        const list = document.getElementById('lessonList');
+        list.innerHTML = "";
+        Object.keys(vocabData).forEach(name => {
+            const div = document.createElement('div');
+            div.className = `lesson-item ${name === currentLesson ? 'active' : ''}`;
+            div.innerHTML = `<span>${name}</span>`;
+            div.onclick = () => startLesson(name);
+            list.appendChild(div);
+        });
+    }
+
+    function changeMode(mode) {
+        currentMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById('btn-' + mode).classList.add('active');
+        if(currentLesson) startLesson(currentLesson);
+    }
+
+    function startLesson(name) {
+        currentLesson = name;
+        quizQueue = [...vocabData[name]].sort(() => Math.random() - 0.5);
+        totalInQuiz = quizQueue.length;
+        score = 0;
+        wrongWords = [];
+        document.getElementById('lessonTitle').innerText = name;
+        renderSidebar();
+        nextQuestion();
+    }
+
+    function nextQuestion() {
+        if(quizQueue.length === 0) return showResultModal();
+        
+        currentItem = quizQueue.shift();
+        document.getElementById('userInput').value = "";
+        document.getElementById('feedback').innerHTML = "";
+        document.getElementById('userInput').focus();
+        
+        const display = document.getElementById('displayArea');
+        const sentence = document.getElementById('sentenceArea');
+        const hint = document.getElementById('hintArea');
+
+        // 更新進度條
+        const progress = ((totalInQuiz - quizQueue.length - 1) / totalInQuiz) * 100;
+        document.getElementById('progBar').style.width = progress + "%";
+        document.getElementById('liveScore').innerText = score;
+
+        // 根據模式顯示
+        if(currentMode === 'spelling') {
+            display.innerText = currentItem.zh;
+            sentence.classList.add('hidden');
+            hint.innerText = ""; // 拼寫模式無提示
+        } else if(currentMode === 'listening') {
+            display.innerText = "🎧 Listen & Write";
+            sentence.classList.add('hidden');
+            hint.innerText = "";
+            setTimeout(playAudio, 500);
+        } else if(currentMode === 'sentence') {
+            display.innerText = currentItem.zh;
+            sentence.classList.remove('hidden');
+            sentence.innerText = currentItem.sentence || "No example sentence.";
+            const h = currentItem.en[0] + "_".repeat(currentItem.en.length - 2) + currentItem.en[currentItem.en.length - 1];
+            hint.innerText = `Hint: ${h}`;
+        }
+    }
+
+    function checkAnswer() {
+        const user = document.getElementById('userInput').value.trim().toLowerCase();
+        const correct = currentItem.en.toLowerCase();
+        const fb = document.getElementById('feedback');
+
+        if(user === correct) {
+            score += Math.round(100 / totalInQuiz);
+            fb.innerHTML = "<span style='color:var(--success); font-weight:bold;'>✅ Correct!</span>";
+            playAudio();
+            setTimeout(nextQuestion, 1200);
+        } else {
+            wrongWords.push({zh: currentItem.zh, en: correct, user: user});
+            // 智慧批改比對
+            let correction = "";
+            for(let i=0; i < correct.length; i++) {
+                if(user[i] === correct[i]) correction += `<span class="char-right">${correct[i]}</span>`;
+                else correction += `<span class="char-wrong">${correct[i]}</span>`;
+            }
+            fb.innerHTML = `<div class="correction-box">${correction}</div>`;
+            setTimeout(nextQuestion, 2500);
+        }
+    }
+
+    function playAudio() {
+        if(!currentItem) return;
+        const msg = new SpeechSynthesisUtterance(currentItem.en);
+        msg.lang = 'en-US';
+        msg.rate = 0.9;
+        window.speechSynthesis.speak(msg);
+    }
+
+    function startMic() {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if(!SpeechRec) return alert("Browser not supported.");
+        const rec = new SpeechRec();
+        rec.lang = 'en-US';
+        document.getElementById('feedback').innerText = "🎙️ Listening...";
+        rec.start();
+        rec.onresult = (e) => {
+            const voiceAns = e.results[0][0].transcript.toLowerCase().replace(/[.?!]/g, "");
+            document.getElementById('userInput').value = voiceAns;
+            checkAnswer();
+        };
+    }
+
+    function showResultModal() {
+        document.getElementById('resultModal').style.display = 'flex';
+        document.getElementById('finalScore').innerText = Math.min(score, 100);
+        document.getElementById('statsText').innerText = `答對 ${totalInQuiz - wrongWords.length} 題 / 共 ${totalInQuiz} 題`;
+        
+        const review = document.getElementById('wrongReview');
+        review.innerHTML = wrongWords.length > 0 ? "<strong>需要複習：</strong>" : "<strong>完美！全部答對！</strong>";
+        wrongWords.forEach(w => {
+            review.innerHTML += `<div class="wrong-item">${w.zh}: <strong>${w.en}</strong> <small>(你寫成: ${w.user || '空'})</small></div>`;
+        });
+    }
+
+    function closeResult() {
+        document.getElementById('resultModal').style.display = 'none';
+        startLesson(currentLesson);
+    }
+
+    function handleFileUpload(input) {
+        const file = input.files[0];
+        const reader = new FileReader();
+        reader.onload = e => {
+            const content = e.target.result;
+            const name = prompt("課程名稱", file.name.replace('.txt',''));
+            if(!name) return;
+            // 簡易解析邏輯
+            const words = [];
+            content.split('\n').forEach(line => {
+                const m = line.match(/([a-zA-Z]+)\s+\[/);
+                if(m) words.push({ en: m[1], zh: line.split(']').pop().trim(), sentence: "" });
+            });
+            if(words.length > 0) {
+                vocabData[name] = words;
+                localStorage.setItem('vocab_v7', JSON.stringify(vocabData));
+                renderSidebar();
+                alert("匯入成功！");
+            }
+        };
+        reader.readAsText(file);
+    }
+
+    init();
+</script>
+</body>
+</html>
